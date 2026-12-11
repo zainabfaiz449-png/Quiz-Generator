@@ -1,23 +1,27 @@
 import json
 import os
 import streamlit as st
-from dotenv import load_dotenv
 from groq import Groq
 
-load_dotenv()
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
 
 st.set_page_config(page_title="AI Quiz Generator", page_icon="🧠", layout="centered")
 
-FREE_TIER_MODELS = [
-    "llama-3.1-8b-instant",
-    "llama-3.3-70b-versatile",
-    "qwen/qwen3.8-27b",
-    "openai/gpt-oss-20b",
-]
+DEFAULT_MODEL = "openai/gpt-oss-120b"
 
 
-def get_groq_client(api_key: str) -> Groq:
-    return Groq(api_key=api_key)
+def get_api_key() -> str:
+    key = os.getenv("GROQ_API_KEY", "")
+    if not key:
+        try:
+            key = st.secrets.get("GROQ_API_KEY", "")
+        except Exception:
+            key = ""
+    return key
 
 
 def generate_quiz(
@@ -55,18 +59,18 @@ def generate_quiz(
 
 def main() -> None:
     st.title("🧠 AI Quiz Generator")
-    st.caption("Powered by Groq API free-tier models")
+    st.caption(f"Powered by Groq API (`{DEFAULT_MODEL}`)")
 
-    env_key = os.getenv("GROQ_API_KEY", "")
+    env_key = get_api_key()
     with st.sidebar:
         st.header("Configuration")
         api_key = st.text_input(
             "Groq API Key",
             value=env_key,
             type="password",
-            help="Get a free API key from console.groq.com. Or set GROQ_API_KEY in a .env file.",
+            help="Enter your Groq API key or set GROQ_API_KEY in Streamlit Secrets / .env.",
         )
-        model = st.selectbox("Free-Tier Model", FREE_TIER_MODELS, index=0)
+        model = st.text_input("Model ID", value=DEFAULT_MODEL)
         difficulty = st.selectbox("Difficulty", ["Easy", "Medium", "Hard"], index=1)
         num_questions = st.slider("Number of Questions", min_value=3, max_value=10, value=5)
 
@@ -79,7 +83,7 @@ def main() -> None:
 
     if st.button("Generate Quiz", type="primary"):
         if not api_key.strip():
-            st.error("Please enter your Groq API key in the sidebar or set GROQ_API_KEY.")
+            st.error("Please enter your Groq API key in the sidebar or Streamlit Secrets.")
             return
         if not topic.strip():
             st.error("Please enter a quiz topic.")
@@ -87,10 +91,10 @@ def main() -> None:
 
         with st.spinner("Generating questions..."):
             try:
-                client = get_groq_client(api_key.strip())
+                client = Groq(api_key=api_key.strip())
                 st.session_state.quiz_data = generate_quiz(
                     client=client,
-                    model=model,
+                    model=model.strip(),
                     topic=topic.strip(),
                     difficulty=difficulty,
                     num_questions=num_questions,
@@ -114,8 +118,7 @@ def main() -> None:
                     index=None,
                 )
 
-            submit_clicked = st.form_submit_button("Submit Quiz")
-            if submit_clicked:
+            if st.form_submit_button("Submit Quiz"):
                 st.session_state.submitted = True
 
         if st.session_state.submitted:
